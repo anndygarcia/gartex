@@ -48,14 +48,65 @@ const esc = (s) =>
 const COI_WARN_DAYS = 30;
 const COI_SOON_DAYS = 60;
 
+// A COI expiry is a CALENDAR date ("2026-12-06" means December 6), not an
+// instant. Two traps made the day count drift, and both showed up as real
+// bugs:
+//
+//   1. `new Date('2026-12-06')` parses as UTC midnight, which is still
+//      December 5 in Texas -- so every policy read one day closer to
+//      lapsing than it really was.
+//   2. comparing that UTC instant against a wall-clock timestamp made the
+//      answer depend on the HOUR. The same policy read "10 days left" at
+//      17:00 and "9 days left" at 18:00, flipping a 30-day policy between
+//      amber and red for no reason at all.
+//
+// So: reduce every value to a CALENDAR DAY in the business timezone and
+// subtract. The result is an exact whole number of days, stable for the
+// whole day. This is the browser copy of functions/_lib/coi-dates.js --
+// the dashboard is served as a plain static script and cannot import a
+// module -- and the node suite runs ONE corpus through both copies so the
+// "COI expiring" KPI can never disagree with the pill it summarizes.
+const COI_TZ = 'America/Chicago';
+
+function businessDayStamp(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: COI_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const p = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') p[part.type] = Number(part.value);
+  }
+  if (!Number.isFinite(p.year) || !Number.isFinite(p.month) || !Number.isFinite(p.day)) {
+    return null;
+  }
+  return Date.UTC(p.year, p.month - 1, p.day);
+}
+
+// A bare YYYY-MM-DD is already a calendar date, so it is taken at face
+// value -- NOT re-read through a timezone, which is what shifted it a day
+// west of UTC.
+function expiryDayStamp(raw) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (m) return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(raw);
+  if (!Number.isFinite(d.getTime())) return null;
+  return businessDayStamp(d);
+}
+
 function coiDaysLeft(expiry, now) {
   if (!expiry) return null;
   const raw = String(expiry).trim();
   if (!raw) return null;
-  const t = new Date(raw).getTime();
-  if (!Number.isFinite(t)) return null;
-  const base = now == null ? Date.now() : Number(now);
-  return Math.ceil((t - base) / 86400000);
+  const exp = expiryDayStamp(raw);
+  if (exp === null) return null;
+  const base = now == null ? new Date() : new Date(Number(now));
+  if (!Number.isFinite(base.getTime())) return null;
+  const baseDay = businessDayStamp(base);
+  if (baseDay === null) return null;
+  return Math.round((exp - baseDay) / 86400000);
 }
 
 // Severity for a COI expiry date.
@@ -95,7 +146,7 @@ function coiExpiryLabel(expiry, now) {
 const URL_FIELDS = new Set(['Source Listing URL', 'Seller Profile URL']);
 const isHttpUrl = (v) => /^https?:\/\//i.test(String(v || '').trim());
 
-function fieldValue(key, value) {
+function fieldValue(key, value, now) {
   const raw = Array.isArray(value) ? value.join(', ') : value;
   const text = esc(raw);
   if (!text) return '';
@@ -113,12 +164,12 @@ function fieldValue(key, value) {
   // The COI expiry date flags itself: red when it has lapsed or lapses
   // inside 30 days, amber inside 60, plain text otherwise.
   if (key === 'COI Expiry') {
-    const sev = coiSeverity(raw);
+    const sev = coiSeverity(raw, now);
     if (sev === 'expired' || sev === 'bad') {
-      return `<span class="pill bad">${text} · ${esc(coiExpiryLabel(raw))}</span>`;
+      return `<span class="pill bad">${text} · ${esc(coiExpiryLabel(raw, now))}</span>`;
     }
     if (sev === 'warn') {
-      return `<span class="pill warn">${text} · ${esc(coiExpiryLabel(raw))}</span>`;
+      return `<span class="pill warn">${text} · ${esc(coiExpiryLabel(raw, now))}</span>`;
     }
   }
   return text;

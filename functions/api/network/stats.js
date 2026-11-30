@@ -6,6 +6,7 @@
 
 import { json, requireAuth } from '../../_lib/network-auth.js';
 import { listAll, isConfigured, tableIds } from '../../_lib/leadstore.js';
+import { coiDaysLeft, COI_WARN_DAYS } from '../../_lib/coi-dates.js';
 
 const STAGES = [
   'Listed', 'Messaged', 'Replied', 'Form submitted',
@@ -75,14 +76,17 @@ export async function onRequestGet({ request, env }) {
     const weekAgo = Date.now() - 7 * 86400 * 1000;
     const thisWeek = records.filter((r) => new Date(r.createdTime || 0).getTime() > weekAgo).length;
 
-    // COI expiry warnings: any record with a COI expiry date within 30 days.
+    // COI expiry warnings: any record whose policy lapses inside 30 days.
+    // Uses the SAME calendar-day math as the dashboard pills (and the same
+    // module, so the two cannot drift). The old inline comparison counted
+    // against a raw UTC millisecond threshold, which put a policy exactly
+    // 30 days out in or out of the count depending on the hour.
     let coiExpiring = 0;
-    const soon = Date.now() + 30 * 86400 * 1000;
     for (const rec of records) {
       const exp = rec.fields?.['COI Expiry'];
       if (!exp) continue;
-      const t = new Date(exp).getTime();
-      if (Number.isFinite(t) && t < soon) coiExpiring += 1;
+      const days = coiDaysLeft(exp);
+      if (days !== null && days <= COI_WARN_DAYS) coiExpiring += 1;
     }
 
     return json({
