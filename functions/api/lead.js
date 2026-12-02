@@ -428,7 +428,7 @@ export async function onRequestPost({ request, env }) {
       `We've received your project inquiry and a member of our team ` +
       `will be in touch within one business day to discuss next steps.\n\n` +
       `If your project is more time-sensitive, give us a call at ` +
-      `(713) 703-6355 — Mon–Fri, 7 AM – 5 PM.\n\n` +
+      `(713) 703-6355 — Mon–Fri, 8 AM – 6 PM; Sat 8 AM – 3 PM.\n\n` +
       `For your records, here's a copy of what you sent us:\n\n` +
       `----\n` +
       `Name: ${name}\n` +
@@ -472,7 +472,7 @@ export async function onRequestPost({ request, env }) {
           <p style="margin:0 0 16px;font-size:16px;line-height:1.6;">
             Need us sooner? Give us a call at
             <a href="tel:+17137036355" style="color:#1f6bd6;text-decoration:none;font-weight:600;">(713) 703-6355</a>
-            — Mon–Fri, 7 AM – 5 PM.
+            — Mon–Fri, 8 AM – 6 PM; Sat 8 AM – 3 PM.
           </p>
           <!-- Recap card -->
           <div style="margin:24px 0;padding:18px 20px;background:#f4f8ff;border-left:4px solid #1f3a5f;border-radius:6px;">
